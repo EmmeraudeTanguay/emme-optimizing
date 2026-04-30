@@ -25,6 +25,7 @@
   --c-sport:#E26D5A;--c-cours:#F6B17A;--c-travail:#2E5077;--c-sommeil:#9F86C0;
   --c-manger:#79D7BE;--c-social:#FFB562;--c-deplacement:#9CA3AF;
   --c-loisir:#4DA1A9;--c-preparation:#A8DADC;--c-autre:#D1D5DB;
+  --c-meditation:#B5A8E8;--c-app-admin:#C7CDD3;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -190,6 +191,26 @@ tbody tr:last-child td{border-bottom:none}
         <div class="page-title">Bonjour 👋</div>
         <div class="page-sub" id="todayDate"></div>
       </div>
+
+      <!-- Gratitude du jour -->
+      <div class="card" style="margin-bottom:24px;background:linear-gradient(135deg,#fff7ed 0%,#fff 60%);border-left:4px solid var(--warning)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <span style="font-size:20px">🙏</span>
+          <h3 style="font-size:14px;font-weight:600;margin:0">Gratitude du jour</h3>
+          <span class="muted" style="font-size:12px;margin-left:auto" id="gratitudeStatus"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:flex-start">
+          <textarea id="gratitudeToday" rows="2" placeholder="Une chose pour laquelle je suis reconnaissant·e aujourd'hui…"
+            autocomplete="off" autocorrect="on" spellcheck="true"
+            style="flex:1;border:1px solid var(--border);border-radius:8px;padding:9px 11px;font-size:14px;font-family:inherit;background:var(--card);color:var(--text);resize:vertical;min-height:50px"></textarea>
+          <button class="btn btn-primary btn-sm" style="white-space:nowrap" onclick="saveGratitudeToday()">💾 Enregistrer</button>
+        </div>
+        <div id="gratitudeRecent" style="margin-top:12px;display:none">
+          <div class="tiny" style="color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px">Récentes</div>
+          <div id="gratitudeRecentList"></div>
+        </div>
+      </div>
+
       <div class="kpi-grid">
         <div class="kpi streak-sleep">
           <div class="kpi-label">🌙 Série sommeil</div>
@@ -702,6 +723,9 @@ tbody tr:last-child td{border-bottom:none}
             <div class="form-group"><label>Travail min (h/sem)</label><input type="number" step="0.5" id="s-work"></div>
             <div class="form-group"><label>Sport min (min/jour)</label><input type="number" step="1" id="s-sport"></div>
             <div class="form-group"><label>Écran récr. max (min/jour)</label><input type="number" step="1" id="s-screen"></div>
+            <div class="form-group"><label>🧘 Méditation min (min/jour)</label><input type="number" step="1" id="s-meditation"></div>
+            <div class="form-group"><label>📖 Lecture (travail) min (h/sem)</label><input type="number" step="0.5" id="s-work-reading"></div>
+            <div class="form-group"><label>🚀 Autre projet carrière min (h/sem)</label><input type="number" step="0.5" id="s-projet-carriere"></div>
             <div class="form-group"><label>Poids cible (kg)</label><input type="number" step="0.1" id="s-weight-target"></div>
             <div class="form-group"><label>Tarif/h cours privé par défaut ($)</label><input type="number" step="0.5" id="s-default-rate"></div>
             <div class="form-group"><label>Devise</label><input type="text" id="s-currency"></div>
@@ -716,11 +740,15 @@ tbody tr:last-child td{border-bottom:none}
         <form id="syncForm">
           <div class="form-grid">
             <div class="form-group"><label>URL du projet Supabase</label>
-              <input type="url" id="sync-url" placeholder="https://xxxxx.supabase.co"></div>
+              <input type="url" id="sync-url" placeholder="https://xxxxx.supabase.co"
+                autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
             <div class="form-group"><label>Clé anon (public anon key)</label>
-              <input type="password" id="sync-key" placeholder="eyJhbGciOi..."></div>
+              <input type="password" id="sync-key" placeholder="eyJhbGciOi..."
+                autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></div>
             <div class="form-group"><label>Phrase secrète (identifiant unique)</label>
-              <input type="text" id="sync-passphrase" placeholder="ex: julien-tracker-x9k2m"></div>
+              <input type="text" id="sync-passphrase" placeholder="ex: julien-tracker-x9k2m"
+                autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                inputmode="text" name="emme_sync_passphrase_no_autofill"></div>
             <div class="form-group"><label>Sync automatique</label>
               <select id="sync-auto"><option value="true">Activée (push toutes les 30s)</option><option value="false">Désactivée (manuel)</option></select></div>
           </div>
@@ -788,6 +816,9 @@ const DEFAULT_DATA = {
   version: 2,
   settings: {
     sleepGoal: 7, workGoal: 50, sportGoal: 15, screenGoal: 60,
+    meditationGoal: 15,        // min/jour de méditation
+    workReadingGoal: 5,        // h/sem de Lecture (sous-cat. travail)
+    projetCarriereGoal: 5,     // h/sem d'Autre projet carrière
     weightTarget: 68, currency: 'CAD', defaultRate: 40,
     debtStart: 0,           // Solde initial de dette (saisi par l'utilisateur)
     debtStartDate: '',      // Date à partir de laquelle on compte les remboursements
@@ -801,7 +832,8 @@ const DEFAULT_DATA = {
   cardio: [],     // {id, date, type, dist, time, hr, loc, notes, source, externalId}
   gym: [],        // {id, date, cat, ex, weight, reps, notes}
   expenses: [],   // {id, date, cat, amount, notes}
-  revenus: []     // {id, date, cat, amount, notes, coursId?}
+  revenus: [],    // {id, date, cat, amount, notes, coursId?}
+  gratitude: []   // {date: 'YYYY-MM-DD', text}
 };
 let data = loadData();
 
@@ -875,9 +907,11 @@ const CATS = {
   sport: {label:'💪 Sport', color:'var(--c-sport)', subs:['Course','Patin','Natation','Vélo','Musculation','Yoga','Autre']},
   cours_prive: {label:'📚 Cours privé', color:'var(--c-cours)', subs:[], hasDetail:'Élève', hasRate:true},
   travail: {label:'💼 Travail', color:'var(--c-travail)',
-            subs:['Manips','Analyse','Meeting','Lecture','Rédaction','Préparation présentation','Email','Autre']},
+            subs:['Manips','Analyse','Meeting','Lecture','Rédaction','Préparation présentation','Email','Supervision','Autre']},
   projet_carriere: {label:'🚀 Autre projet carrière', color:'var(--c-travail)',
-            subs:['Networking','Postulations','Formation','Side-project','Bénévolat','Lecture pro','Autre'], hasDetail:'Projet'},
+            subs:['Networking','Postulations','Formation','Side-project','Bénévolat','Lecture pro','Planification cours','Vulgarisation','Autre'], hasDetail:'Projet'},
+  meditation: {label:'🧘 Méditation', color:'var(--c-meditation)', subs:[]},
+  app_admin: {label:'📲 Remplir l\'app', color:'var(--c-app-admin)', subs:[]},
   sommeil: {label:'🌙 Sommeil', color:'var(--c-sommeil)', subs:[]},
   manger: {label:'🍽️ Manger', color:'var(--c-manger)', subs:[]},
   social: {label:'👥 Social', color:'var(--c-social)', subs:[]},
@@ -890,6 +924,7 @@ const CATS = {
 const CAT_KEYS = Object.keys(CATS);
 const CAT_COLOR_HEX = {
   sport:'#E26D5A', cours_prive:'#F6B17A', travail:'#2E5077', projet_carriere:'#3D6A9F',
+  meditation:'#B5A8E8', app_admin:'#C7CDD3',
   sommeil:'#9F86C0', manger:'#79D7BE', social:'#FFB562', deplacement:'#9CA3AF',
   loisir:'#4DA1A9', preparation:'#A8DADC', autre:'#D1D5DB'
 };
@@ -1136,10 +1171,12 @@ function getDayMinutes(date){
   const totals = {};
   CAT_KEYS.forEach(k=> totals[k]=0);
   totals.loisir_screen = 0;
+  totals.work_lecture = 0;
   blocks.forEach(b=>{
     const dur = blockDuration(b);
     if(totals[b.cat] != null) totals[b.cat] += dur;
     if(b.cat==='loisir' && (b.sub||'').toLowerCase().includes('écran')) totals.loisir_screen += dur;
+    if(b.cat==='travail' && (b.sub||'').toLowerCase()==='lecture') totals.work_lecture += dur;
   });
   return totals;
 }
@@ -1154,6 +1191,7 @@ function renderDayGoals(){
   const goals = [
     {label:'🌙 Sommeil', cur: totals.sommeil, target: s.sleepGoal*60, dir:'≥', unit:'min', fmt:fmtMin},
     {label:'💪 Sport', cur: totals.sport, target: s.sportGoal, dir:'≥', unit:'min', fmt:fmtMin},
+    {label:'🧘 Méditation', cur: totals.meditation||0, target: s.meditationGoal||15, dir:'≥', unit:'min', fmt:fmtMin},
     {label:'📱 Écran récr.', cur: totals.loisir_screen, target: s.screenGoal, dir:'≤', unit:'min', fmt:fmtMin}
   ];
   dayGoals.innerHTML = goals.map(g=>{
@@ -1190,8 +1228,8 @@ function renderWeekGoals(){
   document.getElementById('weekRange').textContent =
     `Semaine du ${monday.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} au ${sunday.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'})}`;
 
-  const totals = {sport:0, sommeil:0, travail:0, loisir_screen:0};
-  let daysWithData = 0, daysSleepHit=0, daysSportHit=0, daysScreenHit=0;
+  const totals = {sport:0, sommeil:0, travail:0, loisir_screen:0, work_lecture:0, projet_carriere:0, meditation:0};
+  let daysWithData = 0, daysSleepHit=0, daysSportHit=0, daysScreenHit=0, daysMeditationHit=0;
   for(let i=0; i<7; i++){
     const d = new Date(monday); d.setDate(monday.getDate()+i);
     const iso = isoDay(d);
@@ -1200,19 +1238,26 @@ function renderWeekGoals(){
     totals.sommeil += dt.sommeil;
     totals.travail += dt.travail;
     totals.loisir_screen += dt.loisir_screen;
+    totals.work_lecture += dt.work_lecture||0;
+    totals.projet_carriere += dt.projet_carriere||0;
+    totals.meditation += dt.meditation||0;
     const hasData = data.blocks.some(b=>b.date===iso);
     if(hasData){
       daysWithData++;
       if(dt.sommeil >= data.settings.sleepGoal*60) daysSleepHit++;
       if(dt.sport >= data.settings.sportGoal) daysSportHit++;
       if(dt.loisir_screen <= data.settings.screenGoal) daysScreenHit++;
+      if((dt.meditation||0) >= (data.settings.meditationGoal||15)) daysMeditationHit++;
     }
   }
   const s = data.settings;
   const goals = [
     {label:'💼 Travail (sem)', cur: totals.travail/60, target: s.workGoal, dir:'≥', fmt:v=>fmtNum(v,1)+' h'},
+    {label:'📖 Lecture (travail) (sem)', cur: totals.work_lecture/60, target: s.workReadingGoal||5, dir:'≥', fmt:v=>fmtNum(v,1)+' h'},
+    {label:'🚀 Autre projet carrière (sem)', cur: totals.projet_carriere/60, target: s.projetCarriereGoal||5, dir:'≥', fmt:v=>fmtNum(v,1)+' h'},
     {label:'🌙 Sommeil — jours ≥ cible', cur: daysSleepHit, target: 7, dir:'≥', fmt:v=>v+'/7 jours'},
     {label:'💪 Sport — jours ≥ cible', cur: daysSportHit, target: 7, dir:'≥', fmt:v=>v+'/7 jours'},
+    {label:'🧘 Méditation — jours ≥ cible', cur: daysMeditationHit, target: 7, dir:'≥', fmt:v=>v+'/7 jours'},
     {label:'📱 Écran — jours ≤ cible', cur: daysScreenHit, target: 7, dir:'≥', fmt:v=>v+'/7 jours'}
   ];
   document.getElementById('weekGoals').innerHTML = goals.map(g=>{
@@ -2118,10 +2163,14 @@ document.getElementById('settingsForm').addEventListener('submit', e=>{
   data.settings.workGoal=parseFloat(document.getElementById('s-work').value)||50;
   data.settings.sportGoal=parseFloat(document.getElementById('s-sport').value)||15;
   data.settings.screenGoal=parseFloat(document.getElementById('s-screen').value)||60;
+  data.settings.meditationGoal=parseFloat(document.getElementById('s-meditation').value)||15;
+  data.settings.workReadingGoal=parseFloat(document.getElementById('s-work-reading').value)||5;
+  data.settings.projetCarriereGoal=parseFloat(document.getElementById('s-projet-carriere').value)||5;
   data.settings.weightTarget=parseFloat(document.getElementById('s-weight-target').value)||68;
   data.settings.defaultRate=parseFloat(document.getElementById('s-default-rate').value)||40;
   data.settings.currency=document.getElementById('s-currency').value||'CAD';
   saveData();toast('Paramètres enregistrés','success');
+  renderDayGoals();renderWeekGoals();renderDashboard();
 });
 
 function renderSettings(){
@@ -2130,6 +2179,9 @@ function renderSettings(){
   document.getElementById('s-work').value=s.workGoal;
   document.getElementById('s-sport').value=s.sportGoal;
   document.getElementById('s-screen').value=s.screenGoal;
+  document.getElementById('s-meditation').value=s.meditationGoal||15;
+  document.getElementById('s-work-reading').value=s.workReadingGoal||5;
+  document.getElementById('s-projet-carriere').value=s.projetCarriereGoal||5;
   document.getElementById('s-weight-target').value=s.weightTarget;
   document.getElementById('s-default-rate').value=s.defaultRate;
   document.getElementById('s-currency').value=s.currency;
@@ -2163,13 +2215,18 @@ function refreshSyncStatus(){
 document.addEventListener('submit', e=>{
   if(e.target && e.target.id === 'syncForm'){
     e.preventDefault();
+    let cleanUrl = document.getElementById('sync-url').value.trim()
+      .replace(/\/+$/,'')               // enlève les / finaux
+      .replace(/\/rest\/v1\/?$/,'')     // enlève /rest/v1 si collé
+      .replace(/\/rest\/?$/,'');        // enlève /rest si collé
     data.settings.sync = {
       ...data.settings.sync,
-      url: document.getElementById('sync-url').value.replace(/\/$/,''),
+      url: cleanUrl,
       key: document.getElementById('sync-key').value.trim(),
       passphrase: document.getElementById('sync-passphrase').value.trim(),
       autoSync: document.getElementById('sync-auto').value === 'true'
     };
+    document.getElementById('sync-url').value = cleanUrl;
     saveData();
     refreshSyncStatus();
     toast('Configuration sync enregistrée','success');
@@ -2188,8 +2245,15 @@ async function syncTest(){
     const r = await fetch(`${s.url}/rest/v1/tracker_data?select=passphrase&limit=1`, {
       headers: {'apikey': s.key, 'Authorization': `Bearer ${s.key}`}
     });
-    if(r.ok){ toast('✓ Connexion Supabase OK','success'); }
-    else { toast('Erreur '+r.status+' — vérifie URL/clé/table','error'); }
+    if(r.ok){ toast('✓ Connexion Supabase OK','success'); return; }
+    const txt = await r.text();
+    let msg = 'Erreur '+r.status;
+    if(r.status===404) msg += ' — la table "tracker_data" n\'existe pas (refais le SQL) ou l\'URL est mauvaise';
+    else if(r.status===401) msg += ' — clé anon invalide ou expirée';
+    else if(r.status===403) msg += ' — RLS bloque (refais le SQL des policies)';
+    else msg += ' — '+txt.slice(0,80);
+    toast(msg,'error');
+    console.error('Sync test failed', r.status, txt);
   } catch(e){ toast('Erreur réseau: '+e.message,'error'); }
 }
 
@@ -2336,11 +2400,61 @@ function computeStreak(predicate){
   return streak;
 }
 
+// ==================== GRATITUDE ====================
+function saveGratitudeToday(){
+  const today = todayISO();
+  const txt = (document.getElementById('gratitudeToday').value||'').trim();
+  if(!Array.isArray(data.gratitude)) data.gratitude = [];
+  const idx = data.gratitude.findIndex(g=>g.date===today);
+  if(!txt){
+    if(idx>=0) data.gratitude.splice(idx,1);
+  } else {
+    if(idx>=0) data.gratitude[idx].text = txt;
+    else data.gratitude.push({date: today, text: txt});
+  }
+  saveData();
+  toast('Gratitude enregistrée 🙏','success');
+  renderGratitude();
+}
+
+function renderGratitude(){
+  if(!Array.isArray(data.gratitude)) data.gratitude = [];
+  const today = todayISO();
+  const todayEntry = data.gratitude.find(g=>g.date===today);
+  const ta = document.getElementById('gratitudeToday');
+  if(ta && document.activeElement!==ta){
+    ta.value = todayEntry ? todayEntry.text : '';
+  }
+  const status = document.getElementById('gratitudeStatus');
+  if(status) status.textContent = todayEntry ? '✓ Notée aujourd\'hui' : '';
+
+  const recent = data.gratitude
+    .filter(g=>g.date!==today && g.text)
+    .sort((a,b)=>b.date.localeCompare(a.date))
+    .slice(0,3);
+  const wrap = document.getElementById('gratitudeRecent');
+  const list = document.getElementById('gratitudeRecentList');
+  if(wrap && list){
+    if(recent.length){
+      wrap.style.display = '';
+      list.innerHTML = recent.map(g=>{
+        const d = new Date(g.date+'T00:00:00');
+        const ds = d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+        const txt = (g.text||'').replace(/[<>]/g,'');
+        return `<div style="font-size:13px;padding:4px 0;border-bottom:1px dashed var(--border)"><span class="muted">${ds}</span> — ${txt}</div>`;
+      }).join('');
+    } else {
+      wrap.style.display = 'none';
+    }
+  }
+}
+
 function renderDashboard(){
   const today=new Date();
   document.getElementById('todayDate').textContent=today.toLocaleDateString('fr-FR',
     {weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const s=data.settings;
+  renderGratitude();
 
   const sl=computeStreak(d=>{const t=getDayMinutes(d);return t.sommeil>=s.sleepGoal*60});
   const sp=computeStreak(d=>{const t=getDayMinutes(d);return t.sport>=s.sportGoal});
